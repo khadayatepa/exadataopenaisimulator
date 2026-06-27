@@ -1,0 +1,1681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Exadata Simulator — Oracle DBA Lab</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d1117;
+    --bg2: #161b22;
+    --bg3: #21262d;
+    --border: #30363d;
+    --text: #e6edf3;
+    --text-dim: #8b949e;
+    --oracle-red: #c74634;
+    --oracle-red-light: #e05a48;
+    --green: #3fb950;
+    --yellow: #d29922;
+    --blue: #58a6ff;
+    --purple: #bc8cff;
+    --orange: #ffa657;
+    --term-bg: #0a0e14;
+    --term-green: #39d353;
+    --term-prompt: #58a6ff;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+  /* HEADER */
+  header {
+    background: var(--bg2); border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; padding: 0 16px; height: 52px; gap: 12px; flex-shrink: 0;
+  }
+  .logo { display: flex; align-items: center; gap: 8px; }
+  .logo-icon { width: 32px; height: 32px; background: var(--oracle-red); border-radius: 6px; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 14px; color: white; }
+  .logo-text { font-weight: 700; font-size: 15px; }
+  .logo-text span { color: var(--oracle-red); }
+  .header-badge { background: var(--bg3); border: 1px solid var(--border); border-radius: 12px; padding: 2px 10px; font-size: 11px; color: var(--text-dim); }
+  .header-right { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  .btn { background: var(--bg3); border: 1px solid var(--border); color: var(--text); padding: 5px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; transition: all 0.15s; }
+  .btn:hover { background: var(--border); }
+  .btn-red { background: var(--oracle-red); border-color: var(--oracle-red); color: white; }
+  .btn-red:hover { background: var(--oracle-red-light); }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+  .dot-green { background: var(--green); box-shadow: 0 0 6px var(--green); }
+  .dot-yellow { background: var(--yellow); box-shadow: 0 0 6px var(--yellow); }
+  .dot-red { background: var(--oracle-red); box-shadow: 0 0 6px var(--oracle-red); }
+
+  /* LAYOUT */
+  .app { display: flex; flex: 1; overflow: hidden; }
+
+  /* SIDEBAR */
+  nav { width: 200px; background: var(--bg2); border-right: 1px solid var(--border); padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; flex-shrink: 0; overflow-y: auto; }
+  .nav-section { font-size: 10px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.8px; padding: 8px 8px 4px; margin-top: 4px; }
+  .nav-item { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border-radius: 6px; cursor: pointer; font-size: 13px; color: var(--text-dim); transition: all 0.12s; }
+  .nav-item:hover { background: var(--bg3); color: var(--text); }
+  .nav-item.active { background: rgba(199,70,52,0.15); color: var(--oracle-red-light); border: 1px solid rgba(199,70,52,0.3); }
+  .nav-icon { width: 18px; text-align: center; font-size: 14px; }
+  .nav-badge { margin-left: auto; background: var(--oracle-red); color: white; border-radius: 10px; padding: 1px 6px; font-size: 10px; font-weight: 700; }
+
+  /* MAIN */
+  main { flex: 1; overflow: hidden; display: flex; flex-direction: column; }
+  .panel { display: none; flex-direction: column; height: 100%; overflow: hidden; }
+  .panel.active { display: flex; }
+
+  /* PANEL HEADER */
+  .panel-header { padding: 14px 20px 0; flex-shrink: 0; }
+  .panel-header h2 { font-size: 18px; font-weight: 600; }
+  .panel-header p { font-size: 13px; color: var(--text-dim); margin-top: 2px; }
+  .panel-content { flex: 1; overflow-y: auto; padding: 16px 20px 20px; }
+
+  /* GRID CARDS */
+  .card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; }
+  .card-title { font-size: 11px; text-transform: uppercase; letter-spacing: 0.6px; color: var(--text-dim); margin-bottom: 8px; font-weight: 600; }
+  .card-val { font-size: 24px; font-weight: 700; }
+  .card-sub { font-size: 12px; color: var(--text-dim); margin-top: 2px; }
+  .card-ok { border-left: 3px solid var(--green); }
+  .card-warn { border-left: 3px solid var(--yellow); }
+  .card-err { border-left: 3px solid var(--oracle-red); }
+
+  /* SECTION HEADER */
+  .section-title { font-size: 13px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 0.6px; margin: 18px 0 10px; }
+
+  /* CELL GRID */
+  .cell-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+  .cell-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .cell-card.degraded { border-color: var(--yellow); }
+  .cell-card.offline { border-color: var(--oracle-red); background: rgba(199,70,52,0.05); }
+  .cell-name { font-weight: 700; font-size: 14px; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .cell-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 12px; color: var(--text-dim); }
+  .cell-metrics span { color: var(--text); }
+
+  /* ALERT TABLE */
+  .alert-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .alert-table th { text-align: left; padding: 8px 12px; background: var(--bg3); color: var(--text-dim); font-size: 11px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid var(--border); }
+  .alert-table td { padding: 8px 12px; border-bottom: 1px solid var(--border); }
+  .alert-table tr:last-child td { border-bottom: none; }
+  .alert-table tr:hover td { background: var(--bg3); }
+  .sev-critical { color: var(--oracle-red); font-weight: 700; }
+  .sev-warning { color: var(--yellow); font-weight: 600; }
+  .sev-info { color: var(--blue); }
+
+  /* CHART AREA */
+  .chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+  .chart-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+  .chart-card canvas { max-height: 160px; }
+
+  /* TERMINAL */
+  .terminal-panel { display: flex; flex-direction: column; height: 100%; }
+  .term-tabs { display: flex; gap: 4px; padding: 10px 20px 0; background: var(--bg2); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .term-tab { padding: 7px 16px; border-radius: 6px 6px 0 0; font-size: 13px; cursor: pointer; color: var(--text-dim); border: 1px solid transparent; border-bottom: none; font-family: 'SF Mono', 'Cascadia Code', monospace; }
+  .term-tab.active { background: var(--term-bg); color: var(--term-green); border-color: var(--border); }
+  .term-tab:hover:not(.active) { color: var(--text); }
+  .term-body { flex: 1; background: var(--term-bg); overflow-y: auto; padding: 14px 18px; font-family: 'SF Mono', 'Cascadia Code', 'Courier New', monospace; font-size: 13px; line-height: 1.6; }
+  .term-line { white-space: pre-wrap; word-break: break-all; }
+  .term-prompt-line { color: var(--term-prompt); }
+  .term-output { color: #abb2bf; }
+  .term-error { color: var(--oracle-red); }
+  .term-success { color: var(--term-green); }
+  .term-header-out { color: var(--purple); }
+  .term-input-row { display: flex; align-items: center; background: var(--term-bg); border-top: 1px solid var(--border); padding: 10px 18px; flex-shrink: 0; }
+  .term-prompt-str { font-family: monospace; font-size: 13px; color: var(--term-prompt); white-space: nowrap; margin-right: 8px; }
+  .term-input { flex: 1; background: transparent; border: none; outline: none; color: var(--text); font-family: 'SF Mono', 'Cascadia Code', monospace; font-size: 13px; }
+
+  /* ASM PANEL */
+  .asm-dg { background: var(--bg2); border: 1px solid var(--border); border-radius: 8px; padding: 14px; margin-bottom: 10px; }
+  .asm-dg-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  .asm-dg-name { font-weight: 700; font-size: 15px; }
+  .asm-bar-track { background: var(--bg3); border-radius: 4px; height: 10px; flex: 1; overflow: hidden; }
+  .asm-bar-fill { height: 100%; border-radius: 4px; background: linear-gradient(90deg, var(--blue), var(--purple)); }
+  .asm-bar-fill.warn { background: linear-gradient(90deg, var(--yellow), var(--orange)); }
+  .asm-bar-fill.danger { background: linear-gradient(90deg, var(--oracle-red), #ff6b6b); }
+
+  /* FAULT LAB */
+  .fault-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
+  .fault-card { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .fault-card h3 { font-size: 14px; margin-bottom: 6px; }
+  .fault-card p { font-size: 12px; color: var(--text-dim); margin-bottom: 12px; line-height: 1.5; }
+  .fault-btn { background: var(--oracle-red); border: none; color: white; padding: 6px 14px; border-radius: 6px; cursor: pointer; font-size: 13px; font-weight: 600; transition: all 0.15s; }
+  .fault-btn:hover { background: var(--oracle-red-light); }
+  .fault-btn.injected { background: var(--bg3); border: 1px solid var(--border); color: var(--yellow); cursor: default; }
+  .fault-btn.heal { background: var(--green); color: white; cursor: pointer; }
+  .fault-log { background: var(--term-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px; font-family: monospace; font-size: 12px; height: 180px; overflow-y: auto; margin-top: 16px; }
+  .fl-ts { color: var(--text-dim); }
+  .fl-warn { color: var(--yellow); }
+  .fl-err { color: var(--oracle-red); }
+  .fl-ok { color: var(--green); }
+
+  /* AI COACH */
+  .ai-panel { display: flex; flex-direction: column; height: 100%; }
+  .ai-header { padding: 14px 20px; border-bottom: 1px solid var(--border); background: var(--bg2); flex-shrink: 0; display: flex; align-items: center; gap: 10px; }
+  .ai-avatar { width: 36px; height: 36px; background: linear-gradient(135deg, var(--oracle-red), var(--purple)); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 18px; }
+  .ai-messages { flex: 1; overflow-y: auto; padding: 16px 20px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { max-width: 75%; }
+  .msg-user { align-self: flex-end; background: rgba(88,166,255,0.12); border: 1px solid rgba(88,166,255,0.25); border-radius: 12px 12px 2px 12px; padding: 10px 14px; font-size: 14px; }
+  .msg-ai { align-self: flex-start; background: var(--bg2); border: 1px solid var(--border); border-radius: 2px 12px 12px 12px; padding: 10px 14px; font-size: 14px; line-height: 1.6; }
+  .msg-ai code { background: var(--bg3); padding: 1px 5px; border-radius: 3px; font-family: monospace; font-size: 12px; color: var(--term-green); }
+  .msg-ai pre { background: var(--term-bg); border: 1px solid var(--border); border-radius: 6px; padding: 10px; margin: 8px 0; font-size: 12px; white-space: pre-wrap; color: #abb2bf; overflow-x: auto; }
+  .ai-input-area { padding: 12px 20px; border-top: 1px solid var(--border); background: var(--bg2); flex-shrink: 0; }
+  .ai-input-row { display: flex; gap: 8px; }
+  .ai-key-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .ai-key-input { flex: 1; background: var(--bg3); border: 1px solid var(--border); color: var(--text); padding: 7px 12px; border-radius: 6px; font-size: 13px; }
+  .ai-key-input:focus { outline: none; border-color: var(--blue); }
+  .ai-text-input { flex: 1; background: var(--bg3); border: 1px solid var(--border); color: var(--text); padding: 9px 14px; border-radius: 8px; font-size: 14px; resize: none; }
+  .ai-text-input:focus { outline: none; border-color: var(--blue); }
+  .ai-send-btn { background: var(--oracle-red); border: none; color: white; padding: 9px 18px; border-radius: 8px; cursor: pointer; font-size: 14px; font-weight: 600; transition: all 0.15s; align-self: flex-end; }
+  .ai-send-btn:hover { background: var(--oracle-red-light); }
+  .ai-send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .quick-prompts { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .quick-btn { background: var(--bg3); border: 1px solid var(--border); color: var(--text-dim); padding: 4px 10px; border-radius: 12px; font-size: 12px; cursor: pointer; transition: all 0.12s; }
+  .quick-btn:hover { border-color: var(--oracle-red); color: var(--text); }
+
+  /* ARCH PANEL */
+  .arch-svg-area { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 20px; margin-bottom: 16px; overflow-x: auto; }
+  .arch-info { background: var(--bg2); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  .arch-info h3 { font-size: 15px; margin-bottom: 8px; color: var(--blue); }
+  .arch-info p { font-size: 13px; color: var(--text-dim); line-height: 1.6; }
+  .arch-info code { background: var(--bg3); padding: 1px 5px; border-radius: 3px; color: var(--term-green); font-size: 12px; }
+  .arch-component { cursor: pointer; transition: all 0.15s; }
+  .arch-component:hover rect, .arch-component:hover polygon { filter: brightness(1.3); }
+  .arch-component.selected rect, .arch-component.selected polygon { stroke: var(--blue) !important; stroke-width: 2; }
+
+  /* PROGRESS BAR */
+  .progress-track { background: var(--bg3); border-radius: 4px; height: 6px; overflow: hidden; }
+  .progress-fill { height: 100%; border-radius: 4px; transition: width 0.5s; }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+  /* BADGES */
+  .badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 600; }
+  .badge-green { background: rgba(63,185,80,0.15); color: var(--green); border: 1px solid rgba(63,185,80,0.3); }
+  .badge-yellow { background: rgba(210,153,34,0.15); color: var(--yellow); border: 1px solid rgba(210,153,34,0.3); }
+  .badge-red { background: rgba(199,70,52,0.15); color: var(--oracle-red-light); border: 1px solid rgba(199,70,52,0.3); }
+
+  .typing-indicator { display: flex; gap: 4px; padding: 4px 0; }
+  .typing-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-dim); animation: typing 1.2s infinite; }
+  .typing-dot:nth-child(2) { animation-delay: 0.2s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.4s; }
+  @keyframes typing { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+
+  .tag { display: inline-flex; align-items: center; gap: 4px; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    <div class="logo-icon">EX</div>
+    <div class="logo-text"><span>Exadata</span> Simulator</div>
+  </div>
+  <span class="header-badge">Oracle DBA Lab v1.0</span>
+  <div class="header-right">
+    <span id="cluster-health-label" class="tag"><span class="status-dot dot-green" id="cluster-dot"></span><span id="cluster-status-text">Cluster Healthy</span></span>
+    <button class="btn" onclick="showPanel('settings-modal')">⚙ Settings</button>
+  </div>
+</header>
+
+<div class="app">
+  <nav>
+    <div class="nav-section">Monitor</div>
+    <div class="nav-item active" onclick="showPanel('dashboard')" id="nav-dashboard">
+      <span class="nav-icon">📊</span> Dashboard
+    </div>
+    <div class="nav-item" onclick="showPanel('performance')" id="nav-performance">
+      <span class="nav-icon">📈</span> Performance
+    </div>
+    <div class="nav-item" onclick="showPanel('alerts')" id="nav-alerts">
+      <span class="nav-icon">🔔</span> Alerts
+      <span class="nav-badge" id="alert-count">2</span>
+    </div>
+
+    <div class="nav-section">Administration</div>
+    <div class="nav-item" onclick="showPanel('terminal')" id="nav-terminal">
+      <span class="nav-icon">💻</span> Terminal
+    </div>
+    <div class="nav-item" onclick="showPanel('asm')" id="nav-asm">
+      <span class="nav-icon">🗄️</span> ASM Storage
+    </div>
+
+    <div class="nav-section">Learning</div>
+    <div class="nav-item" onclick="showPanel('architecture')" id="nav-architecture">
+      <span class="nav-icon">🏗️</span> Architecture
+    </div>
+    <div class="nav-item" onclick="showPanel('fault-lab')" id="nav-fault-lab">
+      <span class="nav-icon">⚡</span> Fault Lab
+    </div>
+    <div class="nav-item" onclick="showPanel('ai-coach')" id="nav-ai-coach">
+      <span class="nav-icon">🤖</span> AI Coach
+    </div>
+  </nav>
+
+  <main>
+
+    <!-- DASHBOARD -->
+    <div class="panel active" id="panel-dashboard">
+      <div class="panel-header">
+        <h2>Cluster Dashboard</h2>
+        <p id="dash-subtitle">EXACC-CLUSTER01 · 2 Database Nodes · 3 Storage Cells · InfiniBand 100Gb</p>
+      </div>
+      <div class="panel-content">
+        <div class="card-grid">
+          <div class="card card-ok">
+            <div class="card-title">Database Nodes</div>
+            <div class="card-val" id="db-node-val">2 / 2</div>
+            <div class="card-sub">Both online</div>
+          </div>
+          <div class="card card-ok" id="cell-summary-card">
+            <div class="card-title">Storage Cells</div>
+            <div class="card-val" id="cell-val">3 / 3</div>
+            <div class="card-sub" id="cell-sub">All cells healthy</div>
+          </div>
+          <div class="card card-ok" id="asm-summary-card">
+            <div class="card-title">ASM Diskgroups</div>
+            <div class="card-val">3 / 3</div>
+            <div class="card-sub">DATA · RECO · DBFS</div>
+          </div>
+          <div class="card card-ok" id="fc-summary-card">
+            <div class="card-title">Flash Cache</div>
+            <div class="card-val" id="fc-val">11.2 TB</div>
+            <div class="card-sub" id="fc-sub">Hit ratio: 94%</div>
+          </div>
+          <div class="card card-ok">
+            <div class="card-title">Smart Scan Efficiency</div>
+            <div class="card-val" id="ss-val">87%</div>
+            <div class="card-sub">Offload savings: 4.2 TB/hr</div>
+          </div>
+          <div class="card card-ok">
+            <div class="card-title">IOPS (Current)</div>
+            <div class="card-val">142K</div>
+            <div class="card-sub">Peak: 890K capacity</div>
+          </div>
+        </div>
+
+        <div class="section-title">Storage Cells</div>
+        <div class="cell-grid" id="cell-grid">
+          <!-- populated by JS -->
+        </div>
+
+        <div class="section-title">Recent Alerts</div>
+        <table class="alert-table">
+          <thead><tr><th>Severity</th><th>Time</th><th>Component</th><th>Message</th></tr></thead>
+          <tbody id="alert-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- TERMINAL -->
+    <div class="panel" id="panel-terminal">
+      <div class="terminal-panel">
+        <div class="term-tabs">
+          <div class="term-tab active" onclick="switchTermTab('cellcli', this)">CellCLI</div>
+          <div class="term-tab" onclick="switchTermTab('sql', this)">SQL Worksheet</div>
+          <div class="term-tab" onclick="switchTermTab('asmcmd', this)">ASMCMD</div>
+          <div class="term-tab" onclick="switchTermTab('srvctl', this)">SRVCTL/CRSCTL</div>
+          <div class="term-tab" onclick="switchTermTab('dcli', this)">DCLI</div>
+        </div>
+        <div class="term-body" id="term-body"></div>
+        <div class="term-input-row">
+          <span class="term-prompt-str" id="term-prompt">CellCLI&gt; </span>
+          <input type="text" class="term-input" id="term-input" placeholder="Type a command (try LIST CELL or HELP)" autocomplete="off" spellcheck="false">
+        </div>
+      </div>
+    </div>
+
+    <!-- PERFORMANCE -->
+    <div class="panel" id="panel-performance">
+      <div class="panel-header">
+        <h2>Performance Metrics</h2>
+        <p>Real-time simulation · Updates every 3 seconds</p>
+      </div>
+      <div class="panel-content">
+        <div class="chart-grid">
+          <div class="chart-card">
+            <div class="card-title">IOPS (Read / Write)</div>
+            <canvas id="chart-iops"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="card-title">Throughput MB/s</div>
+            <canvas id="chart-tp"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="card-title">Flash Cache Hit Ratio %</div>
+            <canvas id="chart-fc"></canvas>
+          </div>
+          <div class="chart-card">
+            <div class="card-title">Smart Scan Offload %</div>
+            <canvas id="chart-ss"></canvas>
+          </div>
+        </div>
+
+        <div class="section-title">Wait Events (Top 5)</div>
+        <table class="alert-table" id="wait-events-table">
+          <thead><tr><th>Event</th><th>Waits</th><th>Avg Wait (ms)</th><th>Total Time (s)</th></tr></thead>
+          <tbody id="wait-tbody"></tbody>
+        </table>
+
+        <div class="section-title">Cell Offload Statistics</div>
+        <div class="card-grid">
+          <div class="card"><div class="card-title">Cell Physical IO Bytes Eligible</div><div class="card-val" id="stat-eligible">4.2 TB</div></div>
+          <div class="card"><div class="card-title">Cell Physical IO Bytes Saved</div><div class="card-val" id="stat-saved">3.7 TB</div></div>
+          <div class="card"><div class="card-title">Cell Offload Efficiency</div><div class="card-val" id="stat-eff">88%</div></div>
+          <div class="card"><div class="card-title">Interconnect Traffic</div><div class="card-val">1.8 GB/s</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ALERTS -->
+    <div class="panel" id="panel-alerts">
+      <div class="panel-header">
+        <h2>Alert Management</h2>
+        <p>All system alerts · Simulated Exadata alerting</p>
+      </div>
+      <div class="panel-content">
+        <table class="alert-table">
+          <thead><tr><th>Severity</th><th>Time</th><th>Source</th><th>Component</th><th>Message</th><th>Status</th></tr></thead>
+          <tbody id="alerts-full-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ASM -->
+    <div class="panel" id="panel-asm">
+      <div class="panel-header">
+        <h2>ASM Storage</h2>
+        <p>Automatic Storage Management · Grid Infrastructure</p>
+      </div>
+      <div class="panel-content">
+        <div id="asm-dg-list"></div>
+        <div class="section-title">ASM Disks</div>
+        <table class="alert-table">
+          <thead><tr><th>Disk Name</th><th>Diskgroup</th><th>Cell</th><th>Size (GB)</th><th>Used (GB)</th><th>State</th><th>Mode</th></tr></thead>
+          <tbody id="asm-disk-tbody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ARCHITECTURE -->
+    <div class="panel" id="panel-architecture">
+      <div class="panel-header">
+        <h2>Architecture Explorer</h2>
+        <p>Click any component to learn more</p>
+      </div>
+      <div class="panel-content">
+        <div class="arch-svg-area">
+          <svg viewBox="0 0 820 420" width="100%" xmlns="http://www.w3.org/2000/svg" font-family="-apple-system,sans-serif">
+            <!-- DB Nodes -->
+            <g class="arch-component" id="arch-db1" onclick="showArchInfo('db-node')">
+              <rect x="20" y="30" width="160" height="100" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+              <text x="100" y="60" text-anchor="middle" fill="#58a6ff" font-weight="700" font-size="13">DB Node 1</text>
+              <text x="100" y="80" text-anchor="middle" fill="#8b949e" font-size="11">Oracle DB 19c</text>
+              <text x="100" y="96" text-anchor="middle" fill="#8b949e" font-size="11">RAM: 1.5 TB</text>
+              <text x="100" y="112" text-anchor="middle" fill="#8b949e" font-size="11">CPU: 48 cores</text>
+            </g>
+            <g class="arch-component" id="arch-db2" onclick="showArchInfo('db-node')">
+              <rect x="200" y="30" width="160" height="100" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+              <text x="280" y="60" text-anchor="middle" fill="#58a6ff" font-weight="700" font-size="13">DB Node 2</text>
+              <text x="280" y="80" text-anchor="middle" fill="#8b949e" font-size="11">Oracle DB 19c</text>
+              <text x="280" y="96" text-anchor="middle" fill="#8b949e" font-size="11">RAM: 1.5 TB</text>
+              <text x="280" y="112" text-anchor="middle" fill="#8b949e" font-size="11">CPU: 48 cores</text>
+            </g>
+            <!-- InfiniBand -->
+            <g class="arch-component" id="arch-ib" onclick="showArchInfo('infiniband')">
+              <rect x="20" y="170" width="340" height="40" rx="6" fill="#0d1117" stroke="#bc8cff" stroke-width="1.5" stroke-dasharray="4,2"/>
+              <text x="190" y="195" text-anchor="middle" fill="#bc8cff" font-weight="600" font-size="12">InfiniBand / RDMA Network (100 Gb)</text>
+            </g>
+            <!-- Storage Cells -->
+            <g class="arch-component" id="arch-cell1" onclick="showArchInfo('storage-cell')">
+              <rect x="20" y="250" width="100" height="140" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+              <text x="70" y="278" text-anchor="middle" fill="#e6edf3" font-weight="700" font-size="11">CELL01</text>
+              <rect x="34" y="288" width="72" height="16" rx="3" fill="#0d1117" stroke="#30363d"/>
+              <text x="70" y="300" text-anchor="middle" fill="#3fb950" font-size="10">CELLSRV ✓</text>
+              <rect x="34" y="308" width="72" height="16" rx="3" fill="#0d1117" stroke="#30363d"/>
+              <text x="70" y="320" text-anchor="middle" fill="#3fb950" font-size="10">MS ✓</text>
+              <text x="70" y="344" text-anchor="middle" fill="#8b949e" font-size="10">Flash: 3.2 TB</text>
+              <text x="70" y="360" text-anchor="middle" fill="#8b949e" font-size="10">Disk: 64 TB</text>
+              <text x="70" y="376" text-anchor="middle" fill="#ffa657" font-size="10">12×HDD 4×NVMe</text>
+            </g>
+            <g class="arch-component" id="arch-cell2" onclick="showArchInfo('storage-cell')">
+              <rect x="130" y="250" width="100" height="140" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+              <text x="180" y="278" text-anchor="middle" fill="#e6edf3" font-weight="700" font-size="11">CELL02</text>
+              <rect x="144" y="288" width="72" height="16" rx="3" fill="#0d1117" stroke="#30363d"/>
+              <text x="180" y="300" text-anchor="middle" fill="#3fb950" font-size="10">CELLSRV ✓</text>
+              <rect x="144" y="308" width="72" height="16" rx="3" fill="#0d1117" stroke="#30363d"/>
+              <text x="180" y="320" text-anchor="middle" fill="#3fb950" font-size="10">MS ✓</text>
+              <text x="180" y="344" text-anchor="middle" fill="#8b949e" font-size="10">Flash: 3.2 TB</text>
+              <text x="180" y="360" text-anchor="middle" fill="#8b949e" font-size="10">Disk: 64 TB</text>
+              <text x="180" y="376" text-anchor="middle" fill="#ffa657" font-size="10">12×HDD 4×NVMe</text>
+            </g>
+            <g class="arch-component" id="arch-cell3" onclick="showArchInfo('storage-cell')">
+              <rect x="240" y="250" width="100" height="140" rx="8" fill="#21262d" stroke="#30363d" stroke-width="1"/>
+              <text x="290" y="278" text-anchor="middle" fill="#e6edf3" font-weight="700" font-size="11">CELL03</text>
+              <rect x="254" y="288" width="72" height="16" rx="3" fill="#0d1117" stroke="#30363d"/>
+              <text x="290" y="300" text-anchor="middle" fill="#3fb950" font-size="10">CELLSRV ✓</text>
+              <rect x="254" y="308" width="72" height="16" rx="3" fill="#0d1117" stroke="#30363d"/>
+              <text x="290" y="320" text-anchor="middle" fill="#3fb950" font-size="10">MS ✓</text>
+              <text x="290" y="344" text-anchor="middle" fill="#8b949e" font-size="10">Flash: 3.2 TB</text>
+              <text x="290" y="360" text-anchor="middle" fill="#8b949e" font-size="10">Disk: 64 TB</text>
+              <text x="290" y="376" text-anchor="middle" fill="#ffa657" font-size="10">12×HDD 4×NVMe</text>
+            </g>
+            <!-- Lines: DB to IB -->
+            <line x1="100" y1="130" x2="100" y2="170" stroke="#30363d" stroke-width="1.5"/>
+            <line x1="280" y1="130" x2="280" y2="170" stroke="#30363d" stroke-width="1.5"/>
+            <!-- Lines: IB to Cells -->
+            <line x1="70" y1="210" x2="70" y2="250" stroke="#30363d" stroke-width="1.5"/>
+            <line x1="190" y1="210" x2="180" y2="250" stroke="#30363d" stroke-width="1.5"/>
+            <line x1="290" y1="210" x2="290" y2="250" stroke="#30363d" stroke-width="1.5"/>
+
+            <!-- Right side: ASM/CRS -->
+            <g class="arch-component" id="arch-asm" onclick="showArchInfo('asm')">
+              <rect x="480" y="30" width="150" height="90" rx="8" fill="#21262d" stroke="#30363d"/>
+              <text x="555" y="58" text-anchor="middle" fill="#ffa657" font-weight="700" font-size="13">ASM</text>
+              <text x="555" y="76" text-anchor="middle" fill="#8b949e" font-size="11">+DATA +RECO</text>
+              <text x="555" y="92" text-anchor="middle" fill="#8b949e" font-size="11">+DBFS_DG</text>
+            </g>
+            <g class="arch-component" id="arch-crs" onclick="showArchInfo('clusterware')">
+              <rect x="650" y="30" width="150" height="90" rx="8" fill="#21262d" stroke="#30363d"/>
+              <text x="725" y="58" text-anchor="middle" fill="#bc8cff" font-weight="700" font-size="13">Clusterware</text>
+              <text x="725" y="76" text-anchor="middle" fill="#8b949e" font-size="11">GI 19c</text>
+              <text x="725" y="92" text-anchor="middle" fill="#3fb950" font-size="11">CRSD OHASD ✓</text>
+            </g>
+            <g class="arch-component" id="arch-smart" onclick="showArchInfo('smart-scan')">
+              <rect x="480" y="160" width="150" height="70" rx="8" fill="#21262d" stroke="#c74634" stroke-width="1.5"/>
+              <text x="555" y="186" text-anchor="middle" fill="#e05a48" font-weight="700" font-size="13">Smart Scan</text>
+              <text x="555" y="204" text-anchor="middle" fill="#8b949e" font-size="11">Cell Offload</text>
+              <text x="555" y="220" text-anchor="middle" fill="#3fb950" font-size="11">Efficiency: 87%</text>
+            </g>
+            <g class="arch-component" id="arch-iorm" onclick="showArchInfo('iorm')">
+              <rect x="650" y="160" width="150" height="70" rx="8" fill="#21262d" stroke="#30363d"/>
+              <text x="725" y="186" text-anchor="middle" fill="#e6edf3" font-weight="700" font-size="13">IORM</text>
+              <text x="725" y="204" text-anchor="middle" fill="#8b949e" font-size="11">I/O Resource Mgr</text>
+              <text x="725" y="220" text-anchor="middle" fill="#58a6ff" font-size="11">Plan: DAYTIME</text>
+            </g>
+            <g class="arch-component" id="arch-flash" onclick="showArchInfo('flash-cache')">
+              <rect x="480" y="270" width="320" height="70" rx="8" fill="#21262d" stroke="#30363d"/>
+              <text x="640" y="296" text-anchor="middle" fill="#e6edf3" font-weight="700" font-size="13">Exadata Flash Cache</text>
+              <text x="640" y="314" text-anchor="middle" fill="#8b949e" font-size="11">Columnar Flash Cache + Write-Back · 11.2 TB total</text>
+              <text x="640" y="330" text-anchor="middle" fill="#3fb950" font-size="11">Hit Ratio: 94% · Writes Avoided: 1.2M/hr</text>
+            </g>
+            <!-- connecting lines right side -->
+            <line x1="555" y1="120" x2="555" y2="160" stroke="#30363d" stroke-width="1.5"/>
+            <line x1="725" y1="120" x2="725" y2="160" stroke="#30363d" stroke-width="1.5"/>
+            <line x1="555" y1="230" x2="555" y2="270" stroke="#30363d" stroke-width="1.5"/>
+            <line x1="725" y1="230" x2="725" y2="305" stroke="#30363d" stroke-width="1.5"/>
+            <line x1="725" y1="305" x2="800" y2="305" stroke="#30363d" stroke-width="1.5"/>
+          </svg>
+        </div>
+        <div class="arch-info" id="arch-info-box">
+          <h3>Click a component above</h3>
+          <p>Select any component in the architecture diagram to see a detailed explanation of its purpose, how it works, key monitoring commands, and common failure scenarios.</p>
+        </div>
+      </div>
+    </div>
+
+    <!-- FAULT LAB -->
+    <div class="panel" id="panel-fault-lab">
+      <div class="panel-header">
+        <h2>Fault Injection Lab</h2>
+        <p>Inject real-world failure scenarios and diagnose them using the Terminal</p>
+      </div>
+      <div class="panel-content">
+        <div class="fault-grid" id="fault-grid"></div>
+        <div class="section-title">Fault Event Log</div>
+        <div class="fault-log" id="fault-log"><span class="fl-ok">[INFO] Fault Lab initialized. No active faults.</span></div>
+      </div>
+    </div>
+
+    <!-- AI COACH -->
+    <div class="panel" id="panel-ai-coach">
+      <div class="ai-panel">
+        <div class="ai-header">
+          <div class="ai-avatar">🤖</div>
+          <div>
+            <div style="font-weight:700">Exadata AI Coach</div>
+            <div style="font-size:12px;color:var(--text-dim)">Powered by OpenAI · Your expert DBA tutor</div>
+          </div>
+        </div>
+        <div class="ai-messages" id="ai-messages">
+          <div class="msg msg-ai">
+            👋 Welcome to the <strong>Exadata AI Coach</strong>!<br><br>
+            I'm your expert DBA tutor. Ask me anything about:<br>
+            • Exadata architecture (Smart Scan, Flash Cache, IORM, CELLSRV)<br>
+            • CellCLI / DCLI commands<br>
+            • ASM and Clusterware<br>
+            • Diagnosing performance issues<br>
+            • Interview prep questions<br><br>
+            Enter your OpenAI API key below to get started.
+          </div>
+        </div>
+        <div class="ai-input-area">
+          <div class="ai-key-row">
+            <input type="password" class="ai-key-input" id="ai-key-input" placeholder="sk-... (OpenAI API Key — stored in memory only)" autocomplete="off">
+            <button class="btn" onclick="setApiKey()">Set Key</button>
+          </div>
+          <div class="quick-prompts">
+            <span class="quick-btn" onclick="quickPrompt('Explain Smart Scan in simple terms')">Smart Scan?</span>
+            <span class="quick-btn" onclick="quickPrompt('What is CELLSRV and what does it do?')">CELLSRV?</span>
+            <span class="quick-btn" onclick="quickPrompt('How does Flash Cache work in Exadata?')">Flash Cache?</span>
+            <span class="quick-btn" onclick="quickPrompt('Explain IORM and how to configure it')">IORM?</span>
+            <span class="quick-btn" onclick="quickPrompt('Give me 5 common Exadata interview questions')">Interview Q&amp;A</span>
+            <span class="quick-btn" onclick="quickPrompt('What is the difference between Exadata X8 and X9M?')">X8 vs X9M</span>
+            <span class="quick-btn" onclick="quickPrompt('How do I diagnose a Smart Scan that is not working?')">Debug Smart Scan</span>
+            <span class="quick-btn" onclick="quickPrompt('Explain the difference between columnar flash cache and write-back flash cache')">Flash Cache types</span>
+          </div>
+          <div class="ai-input-row">
+            <textarea class="ai-text-input" id="ai-input" rows="2" placeholder="Ask anything about Exadata..."></textarea>
+            <button class="ai-send-btn" id="ai-send-btn" onclick="sendAiMessage()">Send</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<script>
+// ===================== STATE =====================
+let state = {
+  cells: [
+    { name: 'CELL01', status: 'normal', cpu: 23, iops: 48200, flashHit: 95, disks: 12, flashDisks: 4, temp: 36 },
+    { name: 'CELL02', status: 'normal', cpu: 31, iops: 51700, flashHit: 93, disks: 12, flashDisks: 4, temp: 38 },
+    { name: 'CELL03', status: 'normal', cpu: 19, iops: 42100, flashHit: 96, disks: 12, flashDisks: 4, temp: 34 }
+  ],
+  alerts: [
+    { sev: 'warning', time: '09:14:32', source: 'CELL02', component: 'Physical Disk', msg: 'PD_09 predictive failure flagged', status: 'Open' },
+    { sev: 'info',    time: '08:55:10', source: 'DB01',   component: 'ASM',           msg: 'Rebalance completed for +DATA', status: 'Cleared' },
+    { sev: 'info',    time: '07:30:00', source: 'CELL01', component: 'Flash Cache',   msg: 'Flash Cache warm-up complete', status: 'Cleared' }
+  ],
+  faults: {},
+  apiKey: null,
+  currentTermTab: 'cellcli',
+  termHistory: [],
+  termHistIdx: -1,
+  charts: {}
+};
+
+// ===================== NAV =====================
+function showPanel(id) {
+  document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+  document.getElementById('panel-' + id).classList.add('active');
+  const nav = document.getElementById('nav-' + id);
+  if (nav) nav.classList.add('active');
+  if (id === 'terminal') focusTerminal();
+  if (id === 'performance') initCharts();
+  if (id === 'dashboard') renderDashboard();
+  if (id === 'asm') renderASM();
+  if (id === 'alerts') renderFullAlerts();
+  if (id === 'fault-lab') renderFaultLab();
+}
+
+// ===================== DASHBOARD =====================
+function renderDashboard() {
+  const grid = document.getElementById('cell-grid');
+  grid.innerHTML = state.cells.map(c => {
+    const cls = c.status === 'offline' ? 'offline' : c.status === 'degraded' ? 'degraded' : '';
+    const dotCls = c.status === 'offline' ? 'dot-red' : c.status === 'degraded' ? 'dot-yellow' : 'dot-green';
+    return `<div class="cell-card ${cls}">
+      <div class="cell-name"><span class="status-dot ${dotCls}"></span>${c.name}</div>
+      <div class="cell-metrics">
+        <div>CPU</div><div><span>${c.cpu}%</span></div>
+        <div>IOPS</div><div><span>${(c.iops/1000).toFixed(1)}K</span></div>
+        <div>Flash Hit</div><div><span>${c.flashHit}%</span></div>
+        <div>Temp</div><div><span>${c.temp}°C</span></div>
+        <div>Disks</div><div><span>${c.status==='offline'?'OFFLINE':c.disks+' online'}</span></div>
+        <div>Status</div><div><span>${c.status==='offline'?'<span style="color:var(--oracle-red)">OFFLINE</span>':c.status==='degraded'?'<span style="color:var(--yellow)">DEGRADED</span>':'<span style="color:var(--green)">Normal</span>'}</span></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const onlineCells = state.cells.filter(c => c.status !== 'offline').length;
+  document.getElementById('cell-val').textContent = onlineCells + ' / 3';
+  document.getElementById('cell-sub').textContent = onlineCells === 3 ? 'All cells healthy' : (3-onlineCells) + ' cell(s) offline!';
+
+  const tbody = document.getElementById('alert-tbody');
+  tbody.innerHTML = state.alerts.slice(0,4).map(a => alertRow(a)).join('');
+
+  const alertCount = state.alerts.filter(a => a.status === 'Open').length;
+  document.getElementById('alert-count').textContent = alertCount;
+
+  // Cluster health
+  const hasOffline = state.cells.some(c => c.status === 'offline');
+  const hasDegraded = state.cells.some(c => c.status === 'degraded');
+  const dot = document.getElementById('cluster-dot');
+  const txt = document.getElementById('cluster-status-text');
+  if (hasOffline) { dot.className='status-dot dot-red'; txt.textContent='Critical Fault'; }
+  else if (hasDegraded) { dot.className='status-dot dot-yellow'; txt.textContent='Degraded'; }
+  else { dot.className='status-dot dot-green'; txt.textContent='Cluster Healthy'; }
+}
+
+function alertRow(a) {
+  const sevCls = a.sev==='critical'?'sev-critical':a.sev==='warning'?'sev-warning':'sev-info';
+  return `<tr><td class="${sevCls}">${a.sev.toUpperCase()}</td><td style="color:var(--text-dim)">${a.time}</td><td>${a.source}</td><td>${a.msg}</td></tr>`;
+}
+function renderFullAlerts() {
+  const tbody = document.getElementById('alerts-full-tbody');
+  tbody.innerHTML = state.alerts.map(a => {
+    const sevCls = a.sev==='critical'?'sev-critical':a.sev==='warning'?'sev-warning':'sev-info';
+    const stBadge = a.status==='Open'?'<span class="badge badge-yellow">Open</span>':'<span class="badge badge-green">Cleared</span>';
+    return `<tr><td class="${sevCls}">${a.sev.toUpperCase()}</td><td style="color:var(--text-dim)">${a.time}</td><td>${a.source}</td><td>${a.component}</td><td>${a.msg}</td><td>${stBadge}</td></tr>`;
+  }).join('');
+}
+
+// ===================== ASM =====================
+const asmData = {
+  diskgroups: [
+    { name: '+DATA', type: 'NORMAL', state: 'MOUNTED', totalGB: 196608, usedGB: 142336, disks: 36, redundancy: 'NORMAL' },
+    { name: '+RECO', type: 'NORMAL', state: 'MOUNTED', totalGB: 65536,  usedGB: 18432,  disks: 12, redundancy: 'NORMAL' },
+    { name: '+DBFS_DG', type: 'NORMAL', state: 'MOUNTED', totalGB: 32768, usedGB: 8192, disks: 12, redundancy: 'NORMAL' }
+  ],
+  disks: [
+    { name: 'DATA_CD_01_CELL01', dg: '+DATA', cell: 'CELL01', size: 5461, used: 3921, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'DATA_CD_02_CELL01', dg: '+DATA', cell: 'CELL01', size: 5461, used: 3850, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'DATA_CD_01_CELL02', dg: '+DATA', cell: 'CELL02', size: 5461, used: 4001, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'DATA_CD_02_CELL02', dg: '+DATA', cell: 'CELL02', size: 5461, used: 3780, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'DATA_CD_01_CELL03', dg: '+DATA', cell: 'CELL03', size: 5461, used: 3900, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'RECO_CD_01_CELL01', dg: '+RECO', cell: 'CELL01', size: 5461, used: 1536, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'RECO_CD_01_CELL02', dg: '+RECO', cell: 'CELL02', size: 5461, used: 1280, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'RECO_CD_01_CELL03', dg: '+RECO', cell: 'CELL03', size: 5461, used: 1420, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'DBFS_CD_01_CELL01', dg: '+DBFS_DG', cell: 'CELL01', size: 2730, used: 820, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'DBFS_CD_01_CELL02', dg: '+DBFS_DG', cell: 'CELL02', size: 2730, used: 760, state: 'NORMAL', mode: 'ONLINE' },
+    { name: 'DBFS_CD_01_CELL03', dg: '+DBFS_DG', cell: 'CELL03', size: 2730, used: 800, state: 'NORMAL', mode: 'ONLINE' }
+  ]
+};
+function renderASM() {
+  const dgl = document.getElementById('asm-dg-list');
+  dgl.innerHTML = asmData.diskgroups.map(dg => {
+    const pct = Math.round((dg.usedGB / dg.totalGB) * 100);
+    const barClass = pct > 85 ? 'danger' : pct > 70 ? 'warn' : '';
+    const usedTB = (dg.usedGB/1024).toFixed(1);
+    const totalTB = (dg.totalGB/1024).toFixed(1);
+    return `<div class="asm-dg">
+      <div class="asm-dg-header">
+        <div class="asm-dg-name">${dg.name}</div>
+        <span class="badge badge-green">${dg.state}</span>
+        <span style="font-size:12px;color:var(--text-dim);margin-left:auto">${usedTB} TB / ${totalTB} TB (${pct}%)</span>
+        <div class="asm-bar-track" style="width:200px"><div class="asm-bar-fill ${barClass}" style="width:${pct}%"></div></div>
+      </div>
+      <div style="display:flex;gap:20px;font-size:12px;color:var(--text-dim)">
+        <span>Type: <span style="color:var(--text)">${dg.redundancy}</span></span>
+        <span>Disks: <span style="color:var(--text)">${dg.disks}</span></span>
+        <span>Free: <span style="color:var(--text)">${((dg.totalGB-dg.usedGB)/1024).toFixed(1)} TB</span></span>
+      </div>
+    </div>`;
+  }).join('');
+
+  const tbody = document.getElementById('asm-disk-tbody');
+  tbody.innerHTML = asmData.disks.map(d => {
+    const pct = Math.round((d.used/d.size)*100);
+    return `<tr>
+      <td style="font-family:monospace;font-size:12px">${d.name}</td>
+      <td>${d.dg}</td><td>${d.cell}</td>
+      <td>${d.size}</td><td>${d.used} (${pct}%)</td>
+      <td><span class="badge badge-green">${d.state}</span></td>
+      <td><span class="badge badge-green">${d.mode}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+// ===================== TERMINAL =====================
+const PROMPTS = {
+  cellcli: 'CellCLI> ',
+  sql:     'SQL> ',
+  asmcmd:  'ASMCMD> ',
+  srvctl:  '[grid@db01 ~]$ ',
+  dcli:    '[oracle@db01 ~]$ '
+};
+
+function switchTermTab(tab, el) {
+  document.querySelectorAll('.term-tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  state.currentTermTab = tab;
+  document.getElementById('term-prompt').textContent = PROMPTS[tab];
+  const input = document.getElementById('term-input');
+  input.placeholder = tab === 'cellcli' ? 'Try: LIST CELL, LIST PHYSICALDISK, HELP' :
+                      tab === 'sql'     ? 'Try: SELECT * FROM V$CELL or SELECT * FROM V$CELL_CONFIG' :
+                      tab === 'asmcmd'  ? 'Try: ls, lsdg, du' :
+                      tab === 'srvctl'  ? 'Try: crsctl stat res -t or srvctl status database -d ORCL' :
+                                          'Try: dcli -g dbs_group hostname';
+  termAppend(`\n<span class="term-success">--- Switched to ${tab.toUpperCase()} ---</span>\n`);
+  input.focus();
+}
+
+function focusTerminal() {
+  const input = document.getElementById('term-input');
+  if (input) input.focus();
+}
+
+function termAppend(html) {
+  const body = document.getElementById('term-body');
+  body.innerHTML += html + '\n';
+  body.scrollTop = body.scrollHeight;
+}
+
+function processCommand(raw) {
+  const cmd = raw.trim();
+  if (!cmd) return;
+  state.termHistory.unshift(cmd);
+  state.termHistIdx = -1;
+  termAppend(`<span class="term-prompt-line">${escH(PROMPTS[state.currentTermTab])}${escH(cmd)}</span>`);
+  const out = getCommandOutput(state.currentTermTab, cmd);
+  termAppend(out);
+}
+
+function escH(s) { return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function getCommandOutput(tab, rawCmd) {
+  const cmd = rawCmd.trim().toUpperCase();
+  const raw = rawCmd.trim();
+
+  if (cmd === 'HELP' || cmd === '?') return helpText(tab);
+  if (cmd === 'CLEAR' || cmd === 'CLS') { setTimeout(()=>{ document.getElementById('term-body').innerHTML=''; },10); return '<span class="term-success">Screen cleared.</span>'; }
+
+  if (tab === 'cellcli') return cellcliCommand(cmd);
+  if (tab === 'sql')     return sqlCommand(cmd, raw);
+  if (tab === 'asmcmd')  return asmcmdCommand(cmd);
+  if (tab === 'srvctl')  return srvctlCommand(cmd);
+  if (tab === 'dcli')    return dcliCommand(raw);
+  return `<span class="term-error">Unknown tab</span>`;
+}
+
+// ---- CellCLI ----
+function cellcliCommand(cmd) {
+  const c0 = state.cells[0], c1 = state.cells[1], c2 = state.cells[2];
+  const cellStatus = (c) => c.status === 'offline' ? 'offline' : c.status === 'degraded' ? 'degraded' : 'online';
+
+  if (cmd === 'LIST CELL') {
+    return `<span class="term-output">
+name:                   ${c0.name}
+status:                 ${cellStatus(c0)}
+
+name:                   ${c1.name}
+status:                 ${cellStatus(c1)}
+
+name:                   ${c2.name}
+status:                 ${cellStatus(c2)}</span>`;
+  }
+  if (cmd === 'LIST CELL DETAIL') {
+    return state.cells.map((c,i) => `<span class="term-output">
+name:                   ${c.name}
+accessLevelPerm:        remoteLoginEnabled
+batchAllocComp:         false
+cellsrvStatus:          ${c.status==='offline'?'<span class="term-error">stopped</span>':'<span class="term-success">running</span>'}
+cpuCount:               16
+cpuUtil:                ${c.cpu}
+fanCount:               8 normal
+fanStatus:              normal
+flashCacheMode:         WriteThrough
+id:                     20b01ec8-7f4${i}-11ed-a57c-002248b4e7d${i}
+interconnectCount:      2
+iormBoost:              0.0
+ipaddress1:             192.168.${10+i}.10/24
+kernelVersion:          5.4.17-2136.333.5.1.el8uek.x86_64
+makeModel:              Oracle Corporation ORACLE SERVER X9-2L
+memoryGB:               256
+msStatus:               running
+releaseVersion:         21.2.0.0.0
+releaseTracker:         PSU_21.2.0.0.0_LINUX.X64
+rsStatus:               running
+status:                 <span class="${c.status==='offline'?'term-error':'term-success'}">${cellStatus(c)}</span>
+temperatureReadingCelsius: ${c.temp}
+upTime:                 ${142+i*3} days, 7:${22+i*3}:${i*11} hours
+</span>`).join('');
+  }
+  if (cmd === 'LIST PHYSICALDISK' || cmd === 'LIST PHYSICALDISK DETAIL') {
+    const hasFault = state.faults['disk_failure'];
+    return `<span class="term-output">
+name:                   PD_01_0
+diskType:               HardDisk
+luns:                   0_0
+makeModel:              HGST H7210A520SUN10T
+physicalInsertTime:     2021-04-10T06:00:00-07:00
+physicalRPM:            7200
+physicalSize:           9.09T
+sizeGB:                 9313.44
+status:                 normal
+name:                   PD_02_0
+diskType:               HardDisk
+luns:                   1_0
+makeModel:              HGST H7210A520SUN10T
+physicalInsertTime:     2021-04-10T06:00:00-07:00
+physicalRPM:            7200
+physicalSize:           9.09T
+sizeGB:                 9313.44
+status:                 <span class="${hasFault?'term-error':'term-output'}">${hasFault?'failed':'normal'}</span>
+name:                   PD_03_0
+diskType:               FlashDisk
+luns:                   2_0
+makeModel:              Oracle Flash Accelerator F640
+physicalInsertTime:     2021-04-10T06:00:00-07:00
+physicalSize:           3.2T
+sizeGB:                 3276.8
+status:                 normal
+name:                   PD_04_0
+diskType:               FlashDisk
+luns:                   3_0
+makeModel:              Oracle Flash Accelerator F640
+physicalInsertTime:     2021-04-10T06:00:00-07:00
+physicalSize:           3.2T
+sizeGB:                 3276.8
+status:                 normal</span>`;
+  }
+  if (cmd === 'LIST CELLDISK') {
+    return `<span class="term-output">
+CD_00_CELL01    normal
+CD_01_CELL01    normal
+CD_02_CELL01    ${state.faults['disk_failure']?'<span class="term-error">failed</span>':'normal'}
+CD_03_CELL01    normal
+CD_00_CELL02    normal
+CD_01_CELL02    normal
+CD_02_CELL02    normal
+CD_03_CELL02    normal
+CD_00_CELL03    normal
+CD_01_CELL03    normal
+CD_02_CELL03    normal
+CD_03_CELL03    normal</span>`;
+  }
+  if (cmd === 'LIST GRIDDISK') {
+    return `<span class="term-output">
+DATA_CD_00_CELL01      active
+DATA_CD_01_CELL01      active
+DATA_CD_02_CELL01      ${state.faults['disk_failure']?'<span class="term-error">offline</span>':'active'}
+RECO_CD_00_CELL01      active
+RECO_CD_01_CELL01      active
+DBFS_CD_00_CELL01      active
+DATA_CD_00_CELL02      active
+DATA_CD_01_CELL02      active
+DATA_CD_02_CELL02      active
+RECO_CD_00_CELL02      active
+DATA_CD_00_CELL03      active
+RECO_CD_00_CELL03      active</span>`;
+  }
+  if (cmd === 'LIST FLASHCACHE' || cmd === 'LIST FLASHCACHE DETAIL') {
+    const fcFault = state.faults['flash_cache'];
+    return `<span class="term-output">
+name:                   CELL01_FC_01
+cellDisk:               FD_00_CELL01,FD_01_CELL01,FD_02_CELL01,FD_03_CELL01
+hitRatio:               <span class="${fcFault?'term-error':'term-success'}">${fcFault?'12':'95'}</span>
+id:                     f5c3e2b1-1234-5678-abcd-ef0123456789
+sizeGB:                 ${fcFault?'0':'3276.8'}
+status:                 ${fcFault?'<span class="term-error">degraded</span>':'<span class="term-success">normal</span>'}
+writeCacheSize:         0.0
+writeThrough:           true</span>`;
+  }
+  if (cmd === 'LIST ALERTHISTORY') {
+    const hasFault = Object.keys(state.faults).length > 0;
+    let out = `<span class="term-output">
+alertDescription:       "OS Watcher detected potential I/O issue"
+alertMessage:           I/O latency elevated on CELL01: avg 24ms (threshold 10ms)
+alertSequenceID:        1
+alertShortName:         IOLatency
+alertType:              Stateful
+examinedBy:
+metricObjectName:       CELL01_ALERT
+sequenceID:             1001
+severity:               info
+notificationState:      0
+alertAction:            Monitor storage server and review I/O patterns
+alertTime:              2024-01-15T08:55:10.123000-07:00
+</span>`;
+    if (hasFault) out += `<span class="term-error">
+alertDescription:       "Physical disk failure detected"
+alertMessage:           Physical disk PD_02 failed on CELL01. Diskgroup rebalance initiated.
+alertSequenceID:        2
+alertShortName:         PhysicalDiskFailure
+alertType:              Stateful
+severity:               critical
+alertTime:              ${new Date().toISOString()}
+</span>`;
+    return out;
+  }
+  if (cmd === 'LIST IORMPLAN') {
+    return `<span class="term-output">
+name:            DAYTIME
+objective:       auto
+status:          active
+dbPlan:
+  allocation:    PRODDB1=50,DEVDB=20,BATCHDB=30
+  share:         PRODDB1=5,DEVDB=2,BATCHDB=3</span>`;
+  }
+  if (cmd === 'ALTER CELL SHUTDOWN SERVICES ALL') {
+    return `<span class="term-error">ERROR: This command would shut down ALL cell services.
+In production, this would require: CELL01, CELL02, CELL03 confirmation.
+Shutdown aborted (simulator protection).</span>`;
+  }
+  if (cmd.startsWith('DESCRIBE')) {
+    const obj = cmd.replace('DESCRIBE','').trim();
+    return `<span class="term-output">DESCRIBE output for ${obj||'CELL'}:
+   name
+   status
+   cpuUtil
+   iopsRead
+   iopsWrite
+   mbpsRead
+   mbpsWrite
+   memoryGB
+   releaseVersion</span>`;
+  }
+  return `<span class="term-error">
+CellCLI: ${cmd.split(' ')[0].toLowerCase()}: command not found
+Type HELP for available commands.</span>`;
+}
+
+// ---- SQL ----
+function sqlCommand(cmd, raw) {
+  const clean = cmd.replace(/\s+/g,' ').trim().replace(/;$/,'');
+  if (clean.includes('V$CELL') && !clean.includes('CONFIG') && !clean.includes('STATE')) {
+    return `<span class="term-header-out">
+CELL_NAME            IP_ADDR          STATUS    CELLSRV       MS            RS
+-------------------- ---------------- --------- ------------- ------------- -------------</span>
+<span class="term-output">CELL01               192.168.10.10    ${state.cells[0].status==='offline'?'<span class="term-error">offline  </span>':'online   '} running       running       running
+CELL02               192.168.11.10    ${state.cells[1].status==='offline'?'<span class="term-error">offline  </span>':'online   '} running       running       running
+CELL03               192.168.12.10    ${state.cells[2].status==='offline'?'<span class="term-error">offline  </span>':'online   '} running       running       running
+
+3 rows selected.</span>`;
+  }
+  if (clean.includes('V$CELL_CONFIG')) {
+    return `<span class="term-header-out">
+CELL_NAME            CELLCONFIG
+-------------------- ---------------------------------------------------------------</span>
+<span class="term-output">CELL01               &lt;cli&gt;&lt;cell&gt;&lt;cellsrvStatus&gt;running&lt;/cellsrvStatus&gt;&lt;releaseVersion&gt;21.2.0.0.0&lt;/releaseVersion&gt;&lt;/cell&gt;&lt;/cli&gt;
+CELL02               &lt;cli&gt;&lt;cell&gt;&lt;cellsrvStatus&gt;running&lt;/cellsrvStatus&gt;&lt;releaseVersion&gt;21.2.0.0.0&lt;/releaseVersion&gt;&lt;/cell&gt;&lt;/cli&gt;
+CELL03               &lt;cli&gt;&lt;cell&gt;&lt;cellsrvStatus&gt;running&lt;/cellsrvStatus&gt;&lt;releaseVersion&gt;21.2.0.0.0&lt;/releaseVersion&gt;&lt;/cell&gt;&lt;/cli&gt;
+
+3 rows selected.</span>`;
+  }
+  if (clean.includes('V$CELL_STATE')) {
+    return `<span class="term-header-out">
+CELL_NAME     STATETYPE                    STATISTICS
+------------- ---------------------------- ------------------------------------------</span>
+<span class="term-output">CELL01        CELL                         &lt;stats&gt;&lt;stat n="0"&gt;11.2&lt;/stat&gt;&lt;stat n="1"&gt;142&lt;/stat&gt;&lt;/stats&gt;
+CELL02        CELL                         &lt;stats&gt;&lt;stat n="0"&gt;11.2&lt;/stat&gt;&lt;stat n="1"&gt;138&lt;/stat&gt;&lt;/stats&gt;
+CELL03        CELL                         &lt;stats&gt;&lt;stat n="0"&gt;11.2&lt;/stat&gt;&lt;stat n="1"&gt;141&lt;/stat&gt;&lt;/stats&gt;
+
+3 rows selected.</span>`;
+  }
+  if (clean.includes('GV$ASM_DISK') || clean.includes('V$ASM_DISK')) {
+    return `<span class="term-header-out">
+INST  GROUP_NUMBER NAME                         FAILGROUP  STATE  TOTAL_MB   FREE_MB    PATH
+----- ------------ ---------------------------- ---------- ------ ---------- ---------- ----------------</span>
+<span class="term-output">    1            1 DATA_CD_00_CELL01            CELL01     NORMAL  5592416    2348032    o/192.168.10.10/DATA_CD_00_CELL01
+    1            1 DATA_CD_01_CELL01            CELL01     NORMAL  5592416    2412288    o/192.168.10.10/DATA_CD_01_CELL01
+    1            1 DATA_CD_00_CELL02            CELL02     NORMAL  5592416    2301888    o/192.168.11.10/DATA_CD_00_CELL02
+    1            1 DATA_CD_00_CELL03            CELL03     NORMAL  5592416    2389120    o/192.168.12.10/DATA_CD_00_CELL03
+    1            2 RECO_CD_00_CELL01            CELL01     NORMAL  5592416    4103168    o/192.168.10.10/RECO_CD_00_CELL01
+    1            2 RECO_CD_00_CELL02            CELL02     NORMAL  5592416    4325376    o/192.168.11.10/RECO_CD_00_CELL02
+    1            2 RECO_CD_00_CELL03            CELL03     NORMAL  5592416    4218880    o/192.168.12.10/RECO_CD_00_CELL03
+
+7 rows selected.</span>`;
+  }
+  if (clean.includes('V$SYSSTAT') || clean.includes('V$SESSTAT')) {
+    return `<span class="term-header-out">
+NAME                                                  VALUE
+----------------------------------------------------- ----------------</span>
+<span class="term-output">cell physical IO bytes eligible for predicate offload  4507869839360
+cell physical IO bytes sent directly to DB node        556396339200
+cell physical IO interconnect bytes                    556396339200
+cell physical IO bytes returned by smart scan          412316426240
+physical reads                                         81284
+cell blocks helped by cache                            8445229
+DB time                                               10204
+
+7 rows selected.</span>`;
+  }
+  if (clean.includes('V$EXADATA_ATTRIBUTE') || clean.includes('V$CELL_THREAD')) {
+    return `<span class="term-output">No rows selected.</span>`;
+  }
+  if (clean.startsWith('SELECT') || clean.startsWith('WITH')) {
+    return `<span class="term-output">
+Query executed successfully (simulated).
+Hint: Try V$CELL, V$CELL_CONFIG, GV$ASM_DISK, V$SYSSTAT for Exadata-specific views.
+
+0 rows selected.</span>`;
+  }
+  if (clean === 'SHOW SGA' || clean === 'SHOW PARAMETER SGA') {
+    return `<span class="term-output">
+NAME                                 TYPE        VALUE
+------------------------------------ ----------- ----------------------------
+lock_sga                             boolean     FALSE
+pre_page_sga                         boolean     TRUE
+sga_max_size                         big integer 512G
+sga_min_size                         big integer 0
+sga_target                           big integer 384G
+unified_audit_sga_queue_size         integer     1048576</span>`;
+  }
+  return `<span class="term-error">
+SP2-0734: unknown command beginning "${raw.split(' ')[0]}..." - rest of line ignored.
+Type a SQL statement or try: SELECT * FROM V$CELL</span>`;
+}
+
+// ---- ASMCMD ----
+function asmcmdCommand(cmd) {
+  if (cmd === 'LS' || cmd === 'LS -L') {
+    return `<span class="term-output">DATA/
+RECO/
+DBFS_DG/</span>`;
+  }
+  if (cmd === 'LSDG' || cmd === 'LSDG --DISCOVERY') {
+    return `<span class="term-header-out">
+State    Type    Rebal  Sector Block       AU    Total_MB  Free_MB  Req_mir_free_MB  Usable_file_MB  Offline_disks  Voting_files  Name</span>
+<span class="term-output">MOUNTED  NORMAL  N      512    4096    4194304  200000000  60000000  5000000           27500000        0              N             DATA/
+MOUNTED  NORMAL  N      512    4096    4194304   67000000  47000000  3000000           22000000        0              N             RECO/
+MOUNTED  NORMAL  N      512    4096    4194304   33500000  25000000  2000000           11500000        0              N             DBFS_DG/</span>`;
+  }
+  if (cmd.startsWith('LS +DATA') || cmd.startsWith('LS +RECO')) {
+    const dg = cmd.includes('DATA') ? 'DATA' : 'RECO';
+    return `<span class="term-output">ORCL/
+PROD/
+ARCHIVELOG/</span>`;
+  }
+  if (cmd === 'DU' || cmd.startsWith('DU ')) {
+    return `<span class="term-output">
+Used_MB     Mirror_used_MB  Name
+----------  --------------- ----
+136218624   136218624       +DATA/
+17825792    17825792        +RECO/
+8257536     8257536         +DBFS_DG/</span>`;
+  }
+  if (cmd === 'LSDSK' || cmd.startsWith('LSDSK')) {
+    return `<span class="term-output">
+Path
+---------------------------------------------------------
+o/192.168.10.10/DATA_CD_00_CELL01
+o/192.168.10.10/DATA_CD_01_CELL01
+o/192.168.11.10/DATA_CD_00_CELL02
+o/192.168.11.10/DATA_CD_01_CELL02
+o/192.168.12.10/DATA_CD_00_CELL03
+o/192.168.12.10/DATA_CD_01_CELL03</span>`;
+  }
+  if (cmd === 'LSCT') {
+    return `<span class="term-output">
+DB_Name  Instance  Pct_Used  Disk_Group  Node
+-------  --------  --------  ----------  ----
+ORCL     ORCL1     72.1      DATA        db01
+ORCL     ORCL2     72.1      DATA        db02</span>`;
+  }
+  if (cmd === 'HELP' || cmd === '?') return helpText('asmcmd');
+  return `<span class="term-error">ASMCMD-08003: Unknown command "${cmd.split(' ')[0]}"
+Try: ls, lsdg, du, lsdsk, lsct</span>`;
+}
+
+// ---- SRVCTL / CRSCTL ----
+function srvctlCommand(cmd) {
+  if (cmd.includes('CRSCTL STAT RES -T') || cmd.includes('CRSCTL STATUS RES')) {
+    return `<span class="term-output">
+--------------------------------------------------------------------------------
+Name           Target  State        Server       State details
+--------------------------------------------------------------------------------
+Local Resources
+--------------------------------------------------------------------------------
+ora.DBFS_DG.dg
+               ONLINE  ONLINE       db01         STABLE
+               ONLINE  ONLINE       db02         STABLE
+ora.DATA.dg
+               ONLINE  ONLINE       db01         STABLE
+               ONLINE  ONLINE       db02         STABLE
+ora.RECO.dg
+               ONLINE  ONLINE       db01         STABLE
+               ONLINE  ONLINE       db02         STABLE
+ora.asm
+               ONLINE  ONLINE       db01         Started,STABLE
+               ONLINE  ONLINE       db02         Started,STABLE
+ora.eons
+               ONLINE  ONLINE       db01         STABLE
+               ONLINE  ONLINE       db02         STABLE
+ora.gsd
+               OFFLINE OFFLINE      db01         STABLE
+               OFFLINE OFFLINE      db02         STABLE
+ora.net1.network
+               ONLINE  ONLINE       db01         STABLE
+               ONLINE  ONLINE       db02         STABLE
+ora.ons
+               ONLINE  ONLINE       db01         STABLE
+               ONLINE  ONLINE       db02         STABLE
+--------------------------------------------------------------------------------
+Cluster Resources
+--------------------------------------------------------------------------------
+ora.LISTENER_SCAN1.lsnr
+    1          ONLINE  ONLINE       db01         STABLE
+ora.ORCL.db
+    1          ONLINE  ONLINE       db01         Open,HOME=/u01/app/oracle/product/19.0.0/dbhome_1,STABLE
+    2          ONLINE  ONLINE       db02         Open,HOME=/u01/app/oracle/product/19.0.0/dbhome_1,STABLE
+ora.cvu
+    1          ONLINE  ONLINE       db01         STABLE
+ora.qosmserver
+    1          ONLINE  ONLINE       db01         STABLE
+ora.scan1.vip
+    1          ONLINE  ONLINE       db01         STABLE
+ora.db01.vip
+    1          ONLINE  ONLINE       db01         STABLE
+ora.db02.vip
+    1          ONLINE  ONLINE       db02         STABLE
+--------------------------------------------------------------------------------</span>`;
+  }
+  if (cmd.includes('SRVCTL STATUS DATABASE')) {
+    return `<span class="term-output">
+Instance ORCL1 is running on node db01
+Instance ORCL2 is running on node db02</span>`;
+  }
+  if (cmd.includes('SRVCTL STATUS ASM')) {
+    return `<span class="term-output">
+ASM is running on db01,db02</span>`;
+  }
+  if (cmd.includes('OLSNODES')) {
+    return `<span class="term-output">
+db01
+db02</span>`;
+  }
+  if (cmd.includes('CRSCTL CHECK CRS') || cmd.includes('CRSCTL CHECK CLUSTER')) {
+    return `<span class="term-output">
+CRS-4537: Cluster Ready Services is online
+CRS-4529: Cluster Synchronization Services is online
+CRS-4533: Event Manager is online</span>`;
+  }
+  if (cmd.includes('SRVCTL STATUS LISTENER')) {
+    return `<span class="term-output">
+Listener LISTENER is enabled
+Listener LISTENER is running on node(s): db01,db02</span>`;
+  }
+  if (cmd.includes('SRVCTL CONFIG DATABASE')) {
+    return `<span class="term-output">
+Database unique name: ORCL
+Database name: ORCL
+Oracle home: /u01/app/oracle/product/19.0.0/dbhome_1
+Oracle user: oracle
+Spfile: +DATA/ORCL/spfileORCL.ora
+Password file: +DATA/ORCL/orapwORCL
+Domain: example.com
+Start options: open
+Stop options: immediate
+Database role: PRIMARY
+Management policy: AUTOMATIC
+Server pools:
+Disk Groups: DATA,RECO
+Mount point paths:
+Services:
+Type: RAC
+Start concurrency:
+Stop concurrency:
+OSDBA group: dba
+OSOPER group: oper
+Database instances: ORCL1,ORCL2
+Configured nodes: db01,db02
+CSS critical: no
+CPU count: 0
+Memory target: 0
+Maximum memory: 0
+Default network number for database services: 1
+Database is administrator managed</span>`;
+  }
+  if (cmd.includes('HOSTNAME')) return `<span class="term-output">db01</span>`;
+  return `<span class="term-error">bash: ${cmd.split(' ')[0].toLowerCase()}: command not recognized
+Try: crsctl stat res -t, srvctl status database -d ORCL, olsnodes</span>`;
+}
+
+// ---- DCLI ----
+function dcliCommand(raw) {
+  const cmd = raw.trim();
+  if (cmd.toLowerCase().includes('hostname')) {
+    return `<span class="term-output">cell01: CELL01
+cell02: CELL02
+cell03: CELL03</span>`;
+  }
+  if (cmd.toLowerCase().includes('cellcli') && cmd.toLowerCase().includes('list cell')) {
+    return `<span class="term-output">cell01: CELL01   online
+cell02: CELL02   ${state.cells[1].status}
+cell03: CELL03   online</span>`;
+  }
+  if (cmd.toLowerCase().includes('service cellsrv status') || cmd.toLowerCase().includes('cellsrv')) {
+    return `<span class="term-output">cell01: cellsrv      running
+cell02: cellsrv      ${state.cells[1].status==='offline'?'<span class="term-error">stopped</span>':'running'}
+cell03: cellsrv      running</span>`;
+  }
+  if (!cmd || cmd === 'help' || cmd === '?') return helpText('dcli');
+  return `<span class="term-output">cell01: ${cmd.split(' ').slice(-1)[0]} executed
+cell02: ${cmd.split(' ').slice(-1)[0]} executed
+cell03: ${cmd.split(' ').slice(-1)[0]} executed</span>`;
+}
+
+// ---- HELP ----
+function helpText(tab) {
+  const helps = {
+    cellcli: `<span class="term-success">
+=== CellCLI Commands ===</span>
+<span class="term-output">
+  LIST CELL                        - List all cells with status
+  LIST CELL DETAIL                 - Detailed cell information
+  LIST PHYSICALDISK                - List physical disks
+  LIST CELLDISK                    - List cell disks
+  LIST GRIDDISK                    - List grid disks
+  LIST FLASHCACHE                  - Flash cache status
+  LIST FLASHCACHE DETAIL           - Detailed flash cache info
+  LIST ALERTHISTORY                - View alert history
+  LIST IORMPLAN                    - I/O Resource Manager plan
+  DESCRIBE CELL                    - Show cell attributes
+  ALTER CELL SHUTDOWN SERVICES ALL - Shutdown cell services
+  CLEAR                            - Clear screen
+  HELP                             - Show this help
+</span>`,
+    sql: `<span class="term-success">
+=== Exadata SQL Views ===</span>
+<span class="term-output">
+  SELECT * FROM V$CELL              - Cell status
+  SELECT * FROM V$CELL_CONFIG       - Cell configuration XML
+  SELECT * FROM V$CELL_STATE        - Cell statistics
+  SELECT * FROM GV$ASM_DISK         - ASM disk info
+  SELECT * FROM V$SYSSTAT           - System statistics (offload)
+  SHOW SGA                          - SGA parameters
+</span>`,
+    asmcmd: `<span class="term-success">
+=== ASMCMD Commands ===</span>
+<span class="term-output">
+  ls                    - List diskgroups
+  ls +DATA              - List contents of diskgroup
+  lsdg                  - List diskgroup details
+  du                    - Disk usage
+  lsdsk                 - List ASM disks with paths
+  lsct                  - List connected databases
+  CLEAR / CLS           - Clear screen
+</span>`,
+    srvctl: `<span class="term-success">
+=== SRVCTL / CRSCTL Commands ===</span>
+<span class="term-output">
+  crsctl stat res -t                    - All CRS resources and state
+  crsctl check crs                      - Check CRS health
+  crsctl check cluster                  - Check cluster health
+  srvctl status database -d ORCL        - Database instance status
+  srvctl status asm                     - ASM status
+  srvctl status listener                - Listener status
+  srvctl config database -d ORCL        - Database configuration
+  olsnodes                              - List cluster nodes
+  hostname                              - Show current hostname
+</span>`,
+    dcli: `<span class="term-success">
+=== DCLI Examples ===</span>
+<span class="term-output">
+  dcli -g cell_group hostname                               - Hostname of all cells
+  dcli -g cell_group cellcli -e "list cell"                 - Run CellCLI on all cells
+  dcli -g cell_group service cellsrv status                 - Check CELLSRV status
+  dcli -g dbs_group hostname                                - DB node hostnames
+  dcli -g cell_group "cat /proc/version"                    - Kernel version on cells
+</span>`
+  };
+  return helps[tab] || '<span class="term-error">No help available.</span>';
+}
+
+// ---- Terminal input handler ----
+document.addEventListener('DOMContentLoaded', () => {
+  const input = document.getElementById('term-input');
+  input.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      processCommand(input.value);
+      input.value = '';
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (state.termHistIdx < state.termHistory.length - 1) {
+        state.termHistIdx++;
+        input.value = state.termHistory[state.termHistIdx];
+      }
+    } else if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (state.termHistIdx > 0) {
+        state.termHistIdx--;
+        input.value = state.termHistory[state.termHistIdx];
+      } else { state.termHistIdx = -1; input.value = ''; }
+    }
+  });
+
+  // Initial terminal welcome
+  termAppend(`<span class="term-success">
+Oracle Exadata Simulator - CellCLI Interface
+Connected to: EXACC-CLUSTER01
+Release: 21.2.0.0.0 (simulated)
+Type HELP for available commands or try: LIST CELL
+</span>`);
+
+  renderDashboard();
+  renderFaultLab();
+  initWaitEvents();
+});
+
+// ===================== PERFORMANCE CHARTS =====================
+let chartsInited = false;
+function initCharts() {
+  if (chartsInited) return;
+  chartsInited = true;
+  const labels = Array.from({length:20}, (_,i) => `${20-i}s`).reverse();
+  function mkData(base, variance) {
+    return Array.from({length:20}, () => Math.round(base + (Math.random()-0.5)*variance));
+  }
+  const chartDefaults = { animation: false, plugins: { legend: { labels: { color: '#8b949e', font: {size:11} } } }, scales: { x: { ticks:{color:'#8b949e',font:{size:10}}, grid:{color:'#21262d'} }, y: { ticks:{color:'#8b949e',font:{size:10}}, grid:{color:'#21262d'} } } };
+
+  const mkChart = (id, label1, data1, label2, data2, color1, color2) => {
+    const ctx = document.getElementById(id).getContext('2d');
+    const datasets = [{ label: label1, data: data1, borderColor: color1, backgroundColor: color1+'22', tension: 0.3, pointRadius: 0, fill: true }];
+    if (label2) datasets.push({ label: label2, data: data2, borderColor: color2, backgroundColor: color2+'22', tension: 0.3, pointRadius: 0, fill: true });
+    state.charts[id] = new Chart(ctx, { type: 'line', data: { labels, datasets }, options: { ...chartDefaults, responsive: true, maintainAspectRatio: true } });
+  };
+
+  mkChart('chart-iops', 'Read IOPS', mkData(95000,20000), 'Write IOPS', mkData(47000,10000), '#58a6ff', '#3fb950');
+  mkChart('chart-tp',   'Read MB/s', mkData(1800,400),    'Write MB/s',  mkData(900,200),     '#bc8cff', '#ffa657');
+  mkChart('chart-fc',   'Hit Ratio %', mkData(94,4),       null, null, '#3fb950', null);
+  mkChart('chart-ss',   'Offload %',   mkData(87,6),       null, null, '#e05a48', null);
+
+  setInterval(() => {
+    Object.values(state.charts).forEach(chart => {
+      chart.data.datasets.forEach(ds => {
+        ds.data.shift();
+        const base = ds.data[ds.data.length-1];
+        ds.data.push(Math.max(0, Math.round(base + (Math.random()-0.5)*(base*0.05))));
+      });
+      chart.update('none');
+    });
+  }, 3000);
+}
+
+function initWaitEvents() {
+  const events = [
+    ['db file sequential read', 142830, 1.8, 257094],
+    ['log file sync', 83420, 2.1, 175182],
+    ['cell smart table scan', 24100, 0.3, 7230],
+    ['db file scattered read', 18320, 4.2, 76944],
+    ['enq: TX - row lock contention', 3210, 12.4, 39804]
+  ];
+  document.getElementById('wait-tbody').innerHTML = events.map(([e,w,a,t]) =>
+    `<tr><td>${e}</td><td>${w.toLocaleString()}</td><td>${a}</td><td>${t.toLocaleString()}</td></tr>`
+  ).join('');
+}
+
+// ===================== ARCHITECTURE INFO =====================
+const archInfoData = {
+  'db-node': {
+    title: 'Database Node',
+    body: `The Database Nodes run Oracle Database software and serve as the compute layer of Exadata. In a standard configuration there are 2–8 nodes forming an Oracle RAC cluster, sharing access to the storage cells via the high-speed InfiniBand network.<br><br>
+<b>Key responsibilities:</b> SQL parsing, PGA/SGA memory, Clusterware (CRS), DBWR, LGWR, and coordinating Smart Scan requests to storage cells.<br><br>
+<b>Monitoring commands:</b><br>
+<code>crsctl stat res -t</code> — cluster resource status<br>
+<code>srvctl status database -d ORCL</code> — database instance status<br>
+<code>top</code> / <code>sar -u 1 10</code> — CPU utilization`
+  },
+  'storage-cell': {
+    title: 'Storage Cell (Exadata Storage Server)',
+    body: `Each storage cell is an intelligent storage server running three critical services:<br><br>
+• <code>CELLSRV</code> — the Cell Server, handles I/O requests and runs Smart Scan offload processing. This is the "brain" of the cell.<br>
+• <code>MS</code> — Management Server, handles cell management and CLI connectivity.<br>
+• <code>RS</code> — Restart Server, monitors and restarts other services if they fail.<br><br>
+<b>Physical components:</b> Hard disk drives (12×10TB HDD) + NVMe Flash (4×3.2TB per cell).<br><br>
+<b>Monitoring:</b> <code>LIST CELL DETAIL</code>, <code>LIST PHYSICALDISK</code>, <code>LIST ALERTHISTORY</code>`
+  },
+  'infiniband': {
+    title: 'InfiniBand / RDMA Network',
+    body: `The InfiniBand fabric is the high-speed internal network that connects database nodes to storage cells. In Exadata X8M and later, this uses RDMA over Converged Ethernet (RoCE).<br><br>
+<b>Key features:</b><br>
+• Bandwidth: 100 Gb/s (RoCE v2 on X8M+)<br>
+• Protocol: RDMA (Remote Direct Memory Access) — bypasses OS kernel for ultra-low latency<br>
+• Smart Scan results are returned via this fabric directly to database node buffer cache<br><br>
+<b>Why it matters:</b> RDMA enables Persistent Memory (PMEM) on X8M to be accessed at near-local memory speeds from the database node — a revolutionary architecture improvement.`
+  },
+  'asm': {
+    title: 'Automatic Storage Management (ASM)',
+    body: `ASM is Oracle's volume manager and file system, integrated with Clusterware. It manages the Exadata Grid Disks as ASM disks, organized into Diskgroups.<br><br>
+<b>Standard Exadata diskgroups:</b><br>
+• <code>+DATA</code> — database files, controlfiles, datafiles<br>
+• <code>+RECO</code> — archive logs, RMAN backups, flashback logs<br>
+• <code>+DBFS_DG</code> — DBFS (Database File System)<br><br>
+<b>Key commands:</b><br>
+<code>asmcmd lsdg</code> — diskgroup status and usage<br>
+<code>SELECT * FROM GV$ASM_DISK</code> — disk-level detail<br>
+<code>SELECT * FROM GV$ASM_DISKGROUP</code> — diskgroup summary`
+  },
+  'clusterware': {
+    title: 'Oracle Clusterware (Grid Infrastructure)',
+    body: `Oracle Clusterware (CRS) manages the cluster resources, ensuring high availability. It runs on all database nodes and uses the voting disks in ASM for quorum determination.<br><br>
+<b>Key daemons:</b><br>
+• <code>OHASD</code> — Oracle High Availability Services Daemon, the root process<br>
+• <code>CRSD</code> — Cluster Ready Services Daemon, manages resources<br>
+• <code>CSSD</code> — Cluster Synchronization Services Daemon, node membership<br>
+• <code>EVMD</code> — Event Management Daemon<br><br>
+<b>Monitoring:</b><br>
+<code>crsctl check crs</code><br>
+<code>crsctl stat res -t</code><br>
+<code>olsnodes -n</code>`
+  },
+  'smart-scan': {
+    title: 'Smart Scan (Cell Offload)',
+    body: `Smart Scan is the flagship feature of Exadata. Instead of returning all data to the database node for filtering, the storage cells perform predicate evaluation, column projection, and bloom filters — returning only the rows and columns needed.<br><br>
+<b>Conditions for Smart Scan to work:</b><br>
+• Full table scan or fast full index scan (no indexed lookups)<br>
+• Table must be stored on Exadata grid disks (not local disk)<br>
+• <code>cell_offload_processing = TRUE</code> (default)<br>
+• Not too many small I/Os (needs to be large scan)<br><br>
+<b>Verify Smart Scan is working:</b><br>
+<code>SELECT name, value FROM V$SYSSTAT WHERE name LIKE 'cell%';</code><br>
+Check: <code>cell physical IO bytes eligible for predicate offload</code> should be much larger than <code>cell physical IO interconnect bytes</code>`
+  },
+  'iorm': {
+    title: 'I/O Resource Manager (IORM)',
+    body: `IORM lets you prioritize I/O across multiple databases and workloads sharing the same Exadata hardware. It enforces I/O limits at the storage cell level — independent of the database.<br><br>
+<b>IORM objectives:</b><br>
+• <code>auto</code> — Exadata automatically calibrates based on historical load<br>
+• <code>low_latency</code> — prioritize OLTP, minimize latency<br>
+• <code>high_throughput</code> — prioritize batch throughput<br>
+• <code>balanced</code> — balance between OLTP and batch<br><br>
+<b>Managing IORM (CellCLI):</b><br>
+<code>LIST IORMPLAN</code> — view current plan<br>
+<code>ALTER IORMPLAN active=true</code> — activate plan<br>
+<code>ALTER IORMPLAN dbPlan=((name=PRODDB, share=8),(name=BATCH, share=2))</code>`
+  },
+  'flash-cache': {
+    title: 'Exadata Smart Flash Cache',
+    body: `The Flash Cache uses NVMe flash storage on each cell to cache frequently accessed data, dramatically reducing hard disk I/O. From X8M onward, Exadata also supports <b>Columnar Flash Cache</b> (stores data in columnar format for Smart Scan) and <b>Write-Back Flash Cache</b> (absorbs writes for later destaging to disk).<br><br>
+<b>Flash Cache modes:</b><br>
+• <code>WriteThrough</code> — writes go to disk immediately, flash caches reads only<br>
+• <code>WriteBack</code> — writes absorbed by flash, destaged to disk asynchronously (higher risk, better performance)<br><br>
+<b>Monitoring:</b><br>
+<code>LIST FLASHCACHE DETAIL</code> — hit ratio, size, status<br>
+<code>ALTER FLASHCACHE ALL FLUSH</code> — flush flash cache (use with caution!)<br>
+Key metric: <code>cell flash cache read hits</code> in V$SYSSTAT`
+  }
+};
+
+function showArchInfo(key) {
+  const info = archInfoData[key];
+  if (!info) return;
+  const box = document.getElementById('arch-info-box');
+  box.innerHTML = `<h3>${info.title}</h3><p>${info.body}</p>`;
+}
+
+// ===================== FAULT LAB =====================
+const faultDefs = [
+  { id: 'disk_failure', name: 'Physical Disk Failure', icon: '💾', desc: 'Simulates PD_02 failing on CELL01. ASM rebalance kicks in. Check LIST PHYSICALDISK and LIST CELLDISK to diagnose.', severity: 'critical' },
+  { id: 'cell_offline', name: 'Storage Cell Offline', icon: '🖥️', desc: 'Takes CELL02 offline. Database continues (normal redundancy) but reduced capacity. Check LIST CELL and crsctl stat res -t.', severity: 'critical' },
+  { id: 'flash_cache',  name: 'Flash Cache Degraded', icon: '⚡', desc: 'Flash cache hit ratio drops from 94% to 12%. Causes surge in disk I/O. Check LIST FLASHCACHE DETAIL and V$SYSSTAT.', severity: 'warning' },
+  { id: 'high_cpu',     name: 'High CPU on DB Nodes', icon: '🔥', desc: 'CPU on both database nodes spikes to 95%. Identify top sessions and blocking queries using v$session and v$sql.', severity: 'warning' },
+  { id: 'asm_rebal',    name: 'ASM Rebalance Storm', icon: '🌀', desc: 'ASM rebalance consuming excessive I/O — causing read latency spikes. Check V$ASM_OPERATION and adjust rebalance power.', severity: 'warning' },
+  { id: 'net_part',     name: 'Network Partition', icon: '🔌', desc: 'InfiniBand link between CELL03 and DB nodes degraded. Smart Scan efficiency drops. Check interconnect stats.', severity: 'critical' }
+];
+
+function renderFaultLab() {
+  const grid = document.getElementById('fault-grid');
+  grid.innerHTML = faultDefs.map(f => {
+    const active = state.faults[f.id];
+    const sevBadge = f.severity === 'critical' ? '<span class="badge badge-red">CRITICAL</span>' : '<span class="badge badge-yellow">WARNING</span>';
+    return `<div class="fault-card">
+      <h3>${f.icon} ${f.name} ${sevBadge}</h3>
+      <p>${f.desc}</p>
+      <button class="fault-btn ${active ? 'injected' : ''}" id="fault-btn-${f.id}" onclick="${active ? `healFault('${f.id}')` : `injectFault('${f.id}')`}">
+        ${active ? '✓ Active — Click to Heal' : '⚡ Inject Fault'}
+      </button>
+    </div>`;
+  }).join('');
+}
+
+function faultLog(msg, type) {
+  const log = document.getElementById('fault-log');
+  const ts = new Date().toTimeString().slice(0,8);
+  const cls = type === 'err' ? 'fl-err' : type === 'warn' ? 'fl-warn' : type === 'ok' ? 'fl-ok' : '';
+  log.innerHTML += `\n<span class="${cls}">[${ts}] ${msg}</span>`;
+  log.scrollTop = log.scrollHeight;
+}
+
+function injectFault(id) {
+  state.faults[id] = true;
+  const def = faultDefs.find(f => f.id === id);
+  faultLog(`FAULT INJECTED: ${def.name}`, 'err');
+
+  if (id === 'cell_offline') {
+    state.cells[1].status = 'offline';
+    state.alerts.unshift({ sev: 'critical', time: new Date().toTimeString().slice(0,8), source: 'CELL02', component: 'Storage Cell', msg: 'CELL02 went offline — cellsrv stopped', status: 'Open' });
+    faultLog('CELL02: CELLSRV stopped. MS stopped. Cell unreachable.', 'err');
+    faultLog('ACTION: Run "LIST CELL" in CellCLI → check ASM impact in Dashboard', 'warn');
+  } else if (id === 'disk_failure') {
+    state.cells[0].status = 'degraded';
+    state.alerts.unshift({ sev: 'critical', time: new Date().toTimeString().slice(0,8), source: 'CELL01', component: 'Physical Disk', msg: 'PD_02 failed — ASM rebalance started', status: 'Open' });
+    faultLog('CELL01: Physical disk PD_02 entered failed state.', 'err');
+    faultLog('CELL01: Celldisk CD_02_CELL01 → dropped. Griddisk DATA_CD_02_CELL01 → offline.', 'err');
+    faultLog('ASM: Rebalance started on +DATA diskgroup (Power 1).', 'warn');
+    faultLog('ACTION: LIST PHYSICALDISK → LIST CELLDISK → LIST GRIDDISK → check SELECT * FROM GV$ASM_OPERATION', 'warn');
+  } else if (id === 'flash_cache') {
+    state.cells.forEach(c => c.flashHit = 12);
+    document.getElementById('fc-val').textContent = '11.2 TB';
+    document.getElementById('fc-sub').textContent = 'Hit ratio: 12% ⚠';
+    document.getElementById('fc-summary-card').className = 'card card-warn';
+    state.alerts.unshift({ sev: 'warning', time: new Date().toTimeString().slice(0,8), source: 'ALL CELLS', component: 'Flash Cache', msg: 'Flash cache hit ratio dropped to 12% — I/O load spike', status: 'Open' });
+    faultLog('Flash Cache: Hit ratio collapsed (94% → 12%). Disk I/O surge expected.', 'warn');
+    faultLog('ACTION: LIST FLASHCACHE DETAIL → check V$SYSSTAT cell flash cache read hits', 'warn');
+  } else if (id === 'high_cpu') {
+    state.cells.forEach(c => c.cpu = 95 + Math.floor(Math.random()*4));
+    state.alerts.unshift({ sev: 'critical', time: new Date().toTimeString().slice(0,8), source: 'DB01/DB02', component: 'CPU', msg: 'DB node CPU at 95%+ — check top sessions', status: 'Open' });
+    faultLog('DB01: CPU utilization 97%. DB02: CPU utilization 95%.', 'err');
+    faultLog('ACTION: SELECT sid,username,sql_id,event FROM v$session WHERE status=\'ACTIVE\'', 'warn');
+  } else if (id === 'asm_rebal') {
+    state.alerts.unshift({ sev: 'warning', time: new Date().toTimeString().slice(0,8), source: 'ASM', component: '+DATA', msg: 'ASM rebalance consuming high I/O (power=11)', status: 'Open' });
+    faultLog('ASM: Rebalance power=11 detected on +DATA. I/O latency elevated.', 'warn');
+    faultLog('ACTION: SELECT * FROM GV$ASM_OPERATION; then ALTER DISKGROUP DATA REBALANCE POWER 1;', 'warn');
+  } else if (id === 'net_part') {
+    state.cells[2].status = 'degraded';
+    document.getElementById('ss-val').textContent = '41%';
+    state.alerts.unshift({ sev: 'critical', time: new Date().toTimeString().slice(0,8), source: 'CELL03', component: 'InfiniBand', msg: 'InfiniBand link to CELL03 degraded — Smart Scan partial loss', status: 'Open' });
+    faultLog('InfiniBand: CELL03 link speed degraded (100Gb → 12Gb effective).', 'err');
+    faultLog('Smart Scan efficiency dropped from 87% → 41%.', 'warn');
+    faultLog('ACTION: dcli -g cell_group "ibstat" → check link speed and errors', 'warn');
+  }
+
+  renderFaultLab();
+  renderDashboard();
+  const alertCount = state.alerts.filter(a => a.status === 'Open').length;
+  document.getElementById('alert-count').textContent = alertCount;
+}
+
+function healFault(id) {
+  delete state.faults[id];
+  const def = faultDefs.find(f => f.id === id);
+  faultLog(`HEALED: ${def.name}`, 'ok');
+
+  if (id === 'cell_offline') { state.cells[1].status = 'normal'; faultLog('CELL02: CELLSRV started. Cell back online.', 'ok'); }
+  if (id === 'disk_failure') { state.cells[0].status = 'normal'; faultLog('CELL01: Disk replaced (simulated). ASM rebalance complete.', 'ok'); }
+  if (id === 'flash_cache')  { state.cells.forEach(c=>c.flashHit=94+Math.floor(Math.random()*3)); document.getElementById('fc-sub').textContent='Hit ratio: 94%'; document.getElementById('fc-summary-card').className='card card-ok'; faultLog('Flash Cache: Hit ratio restored to 94%.', 'ok'); }
+  if (id === 'high_cpu')     { state.cells.forEach(c=>c.cpu=20+Math.floor(Math.random()*15)); faultLog('CPU: Utilization normalized.', 'ok'); }
+  if (id === 'asm_rebal')    { faultLog('ASM: Rebalance completed. I/O latency normal.', 'ok'); }
+  if (id === 'net_part')     { state.cells[2].status='normal'; document.getElementById('ss-val').textContent='87%'; faultLog('InfiniBand: CELL03 link restored. Smart Scan at 87%.', 'ok'); }
+
+  state.alerts = state.alerts.map(a => ({ ...a, status: 'Cleared' }));
+  renderFaultLab();
+  renderDashboard();
+  document.getElementById('alert-count').textContent = 0;
+}
+
+// ===================== AI COACH =====================
+let openaiKey = null;
+
+function setApiKey() {
+  const val = document.getElementById('ai-key-input').value.trim();
+  if (!val.startsWith('sk-')) { alert('Please enter a valid OpenAI API key (starts with sk-)'); return; }
+  openaiKey = val;
+  addAiMsg('ai', '✅ API key set! Ask me anything about Exadata.');
+}
+
+function quickPrompt(text) {
+  document.getElementById('ai-input').value = text;
+  sendAiMessage();
+}
+
+function addAiMsg(role, content) {
+  const msgs = document.getElementById('ai-messages');
+  const div = document.createElement('div');
+  div.className = `msg msg-${role}`;
+  div.innerHTML = content;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+
+async function sendAiMessage() {
+  const input = document.getElementById('ai-input');
+  const text = input.value.trim();
+  if (!text) return;
+  if (!openaiKey) { addAiMsg('ai', '⚠️ Please set your OpenAI API key first (the field above).'); return; }
+
+  addAiMsg('user', escH(text));
+  input.value = '';
+
+  const btn = document.getElementById('ai-send-btn');
+  btn.disabled = true;
+
+  // Typing indicator
+  const typingDiv = document.createElement('div');
+  typingDiv.className = 'msg msg-ai';
+  typingDiv.innerHTML = '<div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div>';
+  document.getElementById('ai-messages').appendChild(typingDiv);
+  document.getElementById('ai-messages').scrollTop = 9999;
+
+  const systemPrompt = `You are an expert Oracle Exadata DBA tutor integrated into an Exadata Simulator. Your role is to teach DBAs about Exadata architecture, administration, performance tuning, and troubleshooting.
+
+Current simulator state:
+- Cells: CELL01 (${state.cells[0].status}), CELL02 (${state.cells[1].status}), CELL03 (${state.cells[2].status})
+- Active faults: ${Object.keys(state.faults).join(', ') || 'none'}
+- Flash cache hit ratio: ${state.cells[0].flashHit}%
+
+Be concise but thorough. Use code blocks for commands. Focus on practical Exadata knowledge. When relevant, mention commands available in the simulator's Terminal (CellCLI, SQL Worksheet, ASMCMD, SRVCTL/CRSCTL panels). For interview questions, give model answers. If there's an active fault in the simulator, reference it in your answer when relevant.`;
+
+  try {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${openaiKey}` },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: text }],
+        max_tokens: 800,
+        temperature: 0.7
+      })
+    });
+    const data = await resp.json();
+    typingDiv.remove();
+    if (data.error) { addAiMsg('ai', `<span style="color:var(--oracle-red)">API Error: ${escH(data.error.message)}</span>`); }
+    else {
+      const raw = data.choices[0].message.content;
+      // Simple markdown → HTML
+      const html = raw
+        .replace(/```(\w*)\n?([\s\S]*?)```/g, (_,lang,code) => `<pre>${escH(code.trim())}</pre>`)
+        .replace(/`([^`]+)`/g, '<code>$1</code>')
+        .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br>');
+      addAiMsg('ai', html);
+    }
+  } catch(e) {
+    typingDiv.remove();
+    addAiMsg('ai', `<span style="color:var(--oracle-red)">Network error: ${escH(e.message)}. Check your API key and network.</span>`);
+  }
+  btn.disabled = false;
+}
+
+document.getElementById('ai-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAiMessage(); }
+});
+</script>
+</body>
+</html>

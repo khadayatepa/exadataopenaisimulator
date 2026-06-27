@@ -1,0 +1,33 @@
+# ── Video walkthrough tooling (excluded from the repo) ────────────────────────
+walkthrough_record.py
+capture_frames.py
+build_narrated_video.py
+walkthrough/
+frames/
+
+# ── Generated media ───────────────────────────────────────────────────────────
+*.mp4
+*.webm
+*.mp3
+*.wav
+
+# ── Secrets / local config ────────────────────────────────────────────────────
+.streamlit/secrets.toml
+.env
+*.key
+secrets.*
+
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.ipynb_checkpoints/
+
+# ── OS / editor ───────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
